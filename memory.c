@@ -55,3 +55,45 @@ void mem_init(void) {
     pool_init(&heap_pool, "heap", heap_start, HEAP_SIZE, 0);
     pool_init(&stack_pool, "stack", heap_start + HEAP_SIZE, STACK_AREA_SIZE, 1);
 }
+
+/* Best-fit allocator, implemented with the heap allocation code (Sejuti). */
+static void* pool_alloc(pool_t* p, size_t size, int32_t owner);
+static int   pool_free(pool_t* p, void* ptr);
+
+static void pool_stats(pool_t* p, mem_stats_t* st) {
+    uint32_t flags = irq_save();
+    memset(st, 0, sizeof(*st));
+    st->total = p->end - p->start;
+    for (mblock_t* b = p->free_list; b; b = b->next) {
+        st->free += b->size;
+        st->free_blocks++;
+        if (b->size > st->largest_free) st->largest_free = b->size;
+    }
+    st->used = st->total - st->free;
+    st->allocs = p->allocs;
+    st->frees = p->frees;
+    st->failures = p->failures;
+    st->used_blocks = p->allocs - p->frees;
+    irq_restore(flags);
+}
+
+/* ---------------- Stack API ---------------- */
+
+void* stack_alloc(size_t size, int32_t owner) {
+    if (size < MIN_STACK_SIZE) size = MIN_STACK_SIZE;
+    void* base = pool_alloc(&stack_pool, size, owner);
+    if (base) *(uint32_t*)base = STACK_CANARY;    /* overflow detector */
+    return base;
+}
+
+int stack_free(void* base) {
+    return pool_free(&stack_pool, base);
+}
+
+int stack_check(void* base) {
+    return base && *(uint32_t*)base == STACK_CANARY;
+}
+
+/* ---------------- Info ---------------- */
+
+void mem_stack_stats(mem_stats_t* st) { pool_stats(&stack_pool, st); }
