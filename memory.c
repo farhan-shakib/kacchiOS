@@ -97,3 +97,50 @@ int stack_check(void* base) {
 /* ---------------- Info ---------------- */
 
 void mem_stack_stats(mem_stats_t* st) { pool_stats(&stack_pool, st); }
+
+/* Free a block and merge it with adjacent free neighbours. */
+static int pool_free(pool_t* p, void* ptr) {
+    if (!ptr) return -1;
+    mblock_t* b = (mblock_t*)((uint32_t)ptr - HDR);
+
+    uint32_t flags = irq_save();
+
+    if ((uint32_t)b < p->start || (uint32_t)b >= p->end || b->magic != MAGIC_USED) {
+        irq_restore(flags);
+        kprintf("[mem] %s: invalid or double free of %p\n", p->name, ptr);
+        return -1;
+    }
+
+    b->magic = MAGIC_FREE;
+    b->owner = -2;
+
+    /* Find insertion point in the address-sorted free list. */
+    mblock_t *prev = NULL, *cur = p->free_list;
+    while (cur && cur < b) { prev = cur; cur = cur->next; }
+
+    b->next = cur;
+    if (prev) prev->next = b; else p->free_list = b;
+
+    /* Coalesce with the following block. */
+    if (cur && (uint32_t)b + b->size == (uint32_t)cur) {
+        b->size += cur->size;
+        b->next  = cur->next;
+        cur->magic = 0;
+    }
+    /* Coalesce with the preceding block. */
+    if (prev && (uint32_t)prev + prev->size == (uint32_t)b) {
+        prev->size += b->size;
+        prev->next  = b->next;
+        b->magic = 0;
+    }
+
+    p->frees++;
+    irq_restore(flags);
+    return 0;
+}
+
+/* ---------------- Heap API ---------------- */
+
+int kfree(void* ptr) {
+    return pool_free(&heap_pool, ptr);
+}
