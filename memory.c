@@ -144,3 +144,40 @@ static int pool_free(pool_t* p, void* ptr) {
 int kfree(void* ptr) {
     return pool_free(&heap_pool, ptr);
 }
+
+/*
+ * Walk the heap physically (block by block, using each header's size) and
+ * free everything the given process still owns. Called when a process
+ * terminates so leaked memory is never lost.
+ */
+uint32_t mem_free_owner(int32_t pid) {
+    uint32_t freed = 0;
+    uint32_t flags = irq_save();
+    uint32_t addr = heap_pool.start;
+    while (addr < heap_pool.end) {
+        mblock_t* b = (mblock_t*)addr;
+        uint32_t next = addr + b->size;      /* read before freeing/merging */
+        if (b->magic == MAGIC_USED && b->owner == pid) {
+            freed += b->size;
+            pool_free(&heap_pool, (void*)(addr + HDR));
+        }
+        if (b->size == 0) break;             /* corrupted header guard */
+        addr = next;
+    }
+    irq_restore(flags);
+    return freed;
+}
+
+uint32_t mem_owned_by(int32_t pid) {
+    uint32_t total = 0;
+    uint32_t flags = irq_save();
+    uint32_t addr = heap_pool.start;
+    while (addr < heap_pool.end) {
+        mblock_t* b = (mblock_t*)addr;
+        if (b->size == 0) break;
+        if (b->magic == MAGIC_USED && b->owner == pid) total += b->size - HDR;
+        addr += b->size;
+    }
+    irq_restore(flags);
+    return total;
+}
