@@ -1,4 +1,3 @@
-/* memory.c - Memory manager (see memory.h for the design) */
 #include "memory.h"
 #include "arch.h"
 #include "kprintf.h"
@@ -7,28 +6,27 @@
 #define MAGIC_FREE 0xF7EEB10Cu
 #define MAGIC_USED 0xA110CA7Eu
 
-/* Block header. size includes the header itself. */
 typedef struct mblock {
     uint32_t       magic;
     uint32_t       size;
-    int32_t        owner;     /* PID, OWNER_KERNEL, or -2 when free */
-    struct mblock* next;      /* next free block (free list only)   */
+    int32_t        owner;
+    struct mblock* next;
 } mblock_t;
 
-#define HDR ((uint32_t)sizeof(mblock_t))    /* 16 bytes */
+#define HDR ((uint32_t)sizeof(mblock_t))
 
 typedef struct {
     const char* name;
     uint32_t    start, end;
-    mblock_t*   free_list;            /* sorted by address */
-    int         carve_from_top;       /* stacks: take the high end of a block */
+    mblock_t*   free_list;
+    int         carve_from_top;
     uint32_t    allocs, frees, failures;
 } pool_t;
 
 static pool_t heap_pool;
 static pool_t stack_pool;
 
-extern char __kernel_end[];           /* from link.ld */
+extern char __kernel_end[];
 
 static inline uint32_t align_up(uint32_t v, uint32_t a) {
     return (v + a - 1) & ~(a - 1);
@@ -42,7 +40,7 @@ static void pool_init(pool_t* p, const char* name, uint32_t start,
     p->carve_from_top = from_top;
     p->allocs = p->frees = p->failures = 0;
 
-    mblock_t* b = (mblock_t*)start;   /* one free block spanning the region */
+    mblock_t* b = (mblock_t*)start;
     b->magic = MAGIC_FREE;
     b->size  = size;
     b->owner = -2;
@@ -56,7 +54,6 @@ void mem_init(void) {
     pool_init(&stack_pool, "stack", heap_start + HEAP_SIZE, STACK_AREA_SIZE, 1);
 }
 
-/* Best-fit allocator, implemented with the heap allocation code (Sejuti). */
 static void* pool_alloc(pool_t* p, size_t size, int32_t owner);
 static int   pool_free(pool_t* p, void* ptr);
 
@@ -77,12 +74,10 @@ static void pool_stats(pool_t* p, mem_stats_t* st) {
     irq_restore(flags);
 }
 
-/* ---------------- Stack API ---------------- */
-
 void* stack_alloc(size_t size, int32_t owner) {
     if (size < MIN_STACK_SIZE) size = MIN_STACK_SIZE;
     void* base = pool_alloc(&stack_pool, size, owner);
-    if (base) *(uint32_t*)base = STACK_CANARY;    /* overflow detector */
+    if (base) *(uint32_t*)base = STACK_CANARY;
     return base;
 }
 
@@ -94,11 +89,8 @@ int stack_check(void* base) {
     return base && *(uint32_t*)base == STACK_CANARY;
 }
 
-/* ---------------- Info ---------------- */
-
 void mem_stack_stats(mem_stats_t* st) { pool_stats(&stack_pool, st); }
 
-/* Free a block and merge it with adjacent free neighbours. */
 static int pool_free(pool_t* p, void* ptr) {
     if (!ptr) return -1;
     mblock_t* b = (mblock_t*)((uint32_t)ptr - HDR);
@@ -114,20 +106,17 @@ static int pool_free(pool_t* p, void* ptr) {
     b->magic = MAGIC_FREE;
     b->owner = -2;
 
-    /* Find insertion point in the address-sorted free list. */
     mblock_t *prev = NULL, *cur = p->free_list;
     while (cur && cur < b) { prev = cur; cur = cur->next; }
 
     b->next = cur;
     if (prev) prev->next = b; else p->free_list = b;
 
-    /* Coalesce with the following block. */
     if (cur && (uint32_t)b + b->size == (uint32_t)cur) {
         b->size += cur->size;
         b->next  = cur->next;
         cur->magic = 0;
     }
-    /* Coalesce with the preceding block. */
     if (prev && (uint32_t)prev + prev->size == (uint32_t)b) {
         prev->size += b->size;
         prev->next  = b->next;
@@ -139,29 +128,22 @@ static int pool_free(pool_t* p, void* ptr) {
     return 0;
 }
 
-/* ---------------- Heap API ---------------- */
-
 int kfree(void* ptr) {
     return pool_free(&heap_pool, ptr);
 }
 
-/*
- * Walk the heap physically (block by block, using each header's size) and
- * free everything the given process still owns. Called when a process
- * terminates so leaked memory is never lost.
- */
 uint32_t mem_free_owner(int32_t pid) {
     uint32_t freed = 0;
     uint32_t flags = irq_save();
     uint32_t addr = heap_pool.start;
     while (addr < heap_pool.end) {
         mblock_t* b = (mblock_t*)addr;
-        uint32_t next = addr + b->size;      /* read before freeing/merging */
+        uint32_t next = addr + b->size;
         if (b->magic == MAGIC_USED && b->owner == pid) {
             freed += b->size;
             pool_free(&heap_pool, (void*)(addr + HDR));
         }
-        if (b->size == 0) break;             /* corrupted header guard */
+        if (b->size == 0) break;
         addr = next;
     }
     irq_restore(flags);
