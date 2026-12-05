@@ -1,6 +1,6 @@
 # kacchiOS: Memory Manager, Process Manager and Scheduler
 
-Team: `Series_XX_Section_X_Group_XX`  *(replace with your team name)*
+Team: Series_22_Section_C_Group_05
 
 This is kacchiOS, extended from the base repository
 ([farhan-shakib/kacchiOS](https://github.com/farhan-shakib/kacchiOS)). The
