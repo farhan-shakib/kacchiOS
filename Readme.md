@@ -1,140 +1,205 @@
-# 🍚 kacchiOS
+# kacchiOS
 
-A minimal, educational baremetal operating system designed for teaching OS fundamentals.
+A small bare-metal operating system for 32-bit x86, built for the
+CSE 3202 (Operating Systems Sessional) lab project at RUET.
 
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Build](https://img.shields.io/badge/build-passing-brightgreen.svg)]()
-[![Platform](https://img.shields.io/badge/platform-x86-lightgrey.svg)]()
+kacchiOS runs directly on the hardware (inside QEMU), with no other operating
+system underneath. It has three main components: a **memory manager**, a
+**process manager** and a **scheduler**. A VGA console, a 100 Hz timer
+interrupt and an interactive shell let you use and demonstrate each of them.
 
-## 📖 Overview
+## Features
 
-kacchiOS is a simple, bare-metal operating system built from scratch for educational purposes. It provides a clean foundation for students to learn operating system concepts by implementing core components themselves.
+### Memory manager (`memory.c`)
+- **Stack allocation:** 32 fixed stack slots of 4 KB each, one per process
+- **Heap allocation:** a 128 KB kernel heap with `kmalloc`
+- **Stack and heap deallocation:** `free_stack` and `kfree`, with checks for
+  invalid pointers and double frees
+- **Optimized allocation:** first fit over an explicit free list, splitting of
+  large blocks, reuse of freed holes, and merging of free neighbouring blocks
+  on both sides
+- **Leak checking:** reports any stack or heap memory still in use
 
-### Current Features
+### Process manager (`process.c`)
+- **Process table:** 32 slots, each holding a Process Control Block (PCB)
+- **Process creation:** allocates a stack and builds the initial context
+- **State transitions:** `CURRENT`, `READY`, `TERMINATED`, plus `BLOCKED`
+- **Process termination:** by returning, by `process_exit`, or by `kill`;
+  `reap` returns the stack and table slot to the system
+- **Utility functions:** look up a process by PID, get its state, print the
+  process table, show which process owns which stack
+- **Inter-process communication:** each process has a 4-message mailbox;
+  receiving from an empty mailbox blocks the process until a message arrives
 
-- ✅ **Multiboot-compliant bootloader** - Boots via GRUB/QEMU
-- ✅ **Serial I/O driver** (COM1) - Communication via serial port
-- ✅ **Null process** - Single process that reads and echoes input
-- ✅ **Basic string utilities** - Essential string operations
-- ✅ **Clean, documented code** - Easy to understand and extend
+### Scheduler (`scheduler.c`, `context_switch.S`, `timer.c`)
+- **Policy:** preemptive priority round robin. The highest-priority READY
+  process runs; equal priorities take turns in FIFO order.
+- **Configurable time quantum:** 1 to 9 timer ticks (default 3, timer at 100 Hz)
+- **Aging:** a waiting process gains one priority level every 10 ticks, so a
+  low-priority process cannot starve; the boost is removed once it runs
+- **Context switch:** registers are saved on the old process's stack and
+  restored from the new one's, in assembly
 
-### Future Extensions (Student Assignments)
+## Building and running
 
-Students will extend kacchiOS by implementing:
-- 📝 **Memory Manager**
-- 📝 **Process Manager**
-- 📝 **Scheduler**
-
-## 🚀 Quick Start
-
-### Prerequisites
+### Requirements
 
 ```bash
-# On Ubuntu/Debian
-sudo apt-get install build-essential qemu-system-x86 gcc-multilib
-
-# On Arch Linux
-sudo pacman -S base-devel qemu gcc-multilib
-
-# On macOS
-brew install qemu i686-elf-gcc
+# Ubuntu / Debian
+sudo apt-get install build-essential gcc-multilib qemu-system-x86
 ```
 
-### Build and Run
+### Build
 
 ```bash
-# Clone the repository
-git clone https://github.com/yourusername/kacchiOS.git
-cd kacchiOS
-
-# Build the OS
-make clean
+git clone https://github.com/jabin-chan/kacchiOS.git
+cd kacchiOS/src
 make
-
-# Run in QEMU
-make run
 ```
 
-You should see:
+This produces `src/kernel.elf`.
+
+### Run
+
+All commands are run from `src/`:
+
+| Command           | What it does                                                    |
+|-------------------|-----------------------------------------------------------------|
+| `make run`        | Run in QEMU with the console in your terminal (no window)       |
+| `make run-vga`    | Run with the QEMU VGA window; the terminal also works as input  |
+| `make run-curses` | Draw the VGA screen inside your terminal                        |
+| `make debug`      | Start QEMU paused, waiting for GDB on port 1234                 |
+| `make clean`      | Remove build output                                             |
+
+On boot you should see:
+
 ```
-========================================
-    kacchiOS - Minimal Baremetal OS
-========================================
-Hello from kacchiOS!
-Running null process...
-
-kacchiOS> 
+kacchiOS 1.0 (i686) booting...
+[  OK  ] serial + VGA console
+[  OK  ] memory manager: 32 stacks x 4 KB, 128 KB heap
+[  OK  ] process manager: 32-slot process table
+[  OK  ] scheduler: round robin, quantum 3 ticks, aging on
+[  OK  ] timer: 100 Hz
+[  OK  ] null process (pid 0) running
 ```
 
-Type something and press Enter - it will echo back!
+followed by the `kacchios:~$` prompt. Type `help` to list the commands.
 
-## 📁 Project Structure
+## Shell commands
+
+### Memory
+
+| Command    | Description                                            |
+|------------|--------------------------------------------------------|
+| `mem`      | Stack and heap usage, and which process owns each stack |
+| `malloc N` | Allocate N bytes on the heap; prints a block ID         |
+| `free ID`  | Free a block allocated with `malloc`                    |
+| `memtest`  | Automatic check of allocation, reuse and merging        |
+
+### Processes
+
+| Command            | Description                                          |
+|--------------------|------------------------------------------------------|
+| `programs`         | List the programs that can be spawned                |
+| `spawn P [PRIO]`   | Create a process running program P (priority 1-9)    |
+| `ps`               | Show the process table                               |
+| `kill PID`         | Terminate a process                                  |
+| `reap`             | Free the stacks of terminated processes              |
+| `send PID TEXT`    | Send a message to a process (wakes it if BLOCKED)    |
+
+### Scheduler
+
+| Command          | Description                                        |
+|------------------|----------------------------------------------------|
+| `run`            | Schedule READY processes until they have finished  |
+| `q1` ... `q9`    | Set the time quantum in ticks                      |
+| `aging on\|off`  | Turn aging on or off                               |
+| `trace on\|off`  | Print every state change as it happens             |
+
+### Demos and other commands
+
+| Command      | Description                                    |
+|--------------|------------------------------------------------|
+| `demo aging` | Compare a run with aging off and with aging on |
+| `demo ipc`   | Automatic check of IPC and the BLOCKED state   |
+| `test`       | Run every demo in order                        |
+| `clear`      | Clear the screen                               |
+
+### Programs
+
+| Program    | Behaviour                                                     |
+|------------|---------------------------------------------------------------|
+| `worker`   | Prints its letter 15 times, then exits (pid 1 = A, 2 = B, ...) |
+| `hog`      | Stays busy for 200 ticks; use with a high priority            |
+| `short`    | Prints one line and exits                                     |
+| `receiver` | Waits for messages and prints them; the message `quit` ends it |
+
+## Example session
+
+PIDs count up from 1 after boot, so on a fresh boot the workers below get
+PIDs 1-3 and the receiver gets PID 4.
+
+```text
+kacchios:~$ spawn worker
+kacchios:~$ spawn worker
+kacchios:~$ spawn worker
+kacchios:~$ trace on
+kacchios:~$ run          # round robin: the three letters take turns
+kacchios:~$ reap
+
+kacchios:~$ spawn receiver
+kacchios:~$ run          # receiver blocks waiting for a message
+kacchios:~$ ps           # its state is BLOCKED
+kacchios:~$ send 4 hello
+kacchios:~$ run          # receiver wakes up and prints "hello"
+```
+
+## Project structure
 
 ```
 kacchiOS/
-├── boot.S          # Bootloader entry point (Assembly)
-├── kernel.c        # Main kernel (null process)
-├── serial.c        # Serial port driver (COM1)
-├── serial.h        # Serial driver interface
-├── string.c        # String utility functions
-├── string.h        # String utility interface
-├── types.h         # Basic type definitions
-├── io.h            # I/O port operations
-├── link.ld         # Linker script
-├── Makefile        # Build system
-└── README.md       # This file
+├── src/
+│   ├── boot.S              # Multiboot header and entry point
+│   ├── kernel.c            # Kernel startup and the shell (null process)
+│   ├── memory.c/.h         # Memory manager
+│   ├── process.c/.h        # Process table and process lifecycle
+│   ├── scheduler.c/.h      # Priority round-robin scheduler with aging
+│   ├── context_switch.S    # Register save/restore between processes
+│   ├── timer.c/.h          # 100 Hz timer interrupt
+│   ├── ipc.c/.h            # Mailboxes and message passing
+│   ├── ipc_test.c          # Automatic IPC test ("demo ipc")
+│   ├── tests.c/.h          # Spawnable programs and demos
+│   ├── vga.c/.h            # VGA text-mode console
+│   ├── serial.c/.h         # COM1 serial driver
+│   ├── keyboard.c/.h       # Keyboard and serial input
+│   ├── string.c/.h         # String helpers
+│   ├── io.h, types.h       # Port I/O and basic types
+│   ├── link.ld             # Linker script
+│   └── Makefile
+├── docs/
+│   ├── Checklist.pdf
+│   └── Individual_Contribution.pdf
+├── video/
+│   └── Demo_Video.mp4
+└── README.md
 ```
 
-## 🛠️ Build System
+## Team
 
-### Makefile Targets
+Series_22_Section_A_Group_01
 
-| Command | Description |
-|---------|-------------|
-| `make` or `make all` | Build kernel.elf |
-| `make run` | Run in QEMU (serial output only) |
-| `make run-vga` | Run in QEMU (with VGA window) |
-| `make debug` | Run in debug mode (GDB ready) |
-| `make clean` | Remove build artifacts |
+| Roll    | Name                     | Component                    |
+|---------|--------------------------|------------------------------|
+| 2203004 | Nahiyan Ibtee            | Memory manager (core)        |
+| 2203021 | Sanjida Esha             | Memory manager (advanced)    |
+| 2203001 | Abhishek Chowdhury Dipta | Process manager (core)       |
+| 2203029 | Afiujjaman Mursalin      | Process manager (advanced)   |
+| 2203008 | Humayra Islam Maysha     | Scheduler (core)             |
+| 2203030 | Sadia Farhana            | Scheduler (advanced)         |
 
-## 📚 Learning Resources
+See `docs/Individual_Contribution.pdf` for each member's work.
 
-### Recommended Reading
+## License
 
-- [XINU OS](https://xinu.cs.purdue.edu/) - Educational OS similar to kacchiOS
-- [OSDev Wiki](https://wiki.osdev.org/) - Comprehensive OS development guide
-- [The Little OS Book](https://littleosbook.github.io/) - Practical OS development
-- [Operating Systems: Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/) - OS concepts textbook
-
-### Related Topics
-
-- x86 Assembly Language
-- Memory Management
-- Process Scheduling
-- System Calls
-- Interrupt Handling
-
-## 🤝 Contributing
-
-Contributions are welcome! Please feel free to submit issues and pull requests.
-
-### Guidelines
-
-1. Keep code simple and educational
-2. Add comments explaining complex concepts
-3. Follow existing code style
-4. Test changes in QEMU before submitting
-
-## 📄 License
-
-This project is licensed under the MIT License.
-
-## 👨‍🏫 About
-
-kacchiOS was created as an educational tool for teaching operating system concepts. It provides a minimal, working foundation that students can extend to learn core OS principles through hands-on implementation.
-
-## 🙏 Acknowledgments
-
-- Inspired by XINU OS
-- Built with guidance from OSDev community
-- Thanks to all students who have contributed
+The kacchiOS base was created by Md Farhan Shakib and is released under the
+MIT License. See [LICENSE](LICENSE).

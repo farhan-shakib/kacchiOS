@@ -1,3 +1,4 @@
+/* ipc.c - Messages between processes */
 #include "ipc.h"
 #include "process.h"
 #include "scheduler.h"
@@ -33,19 +34,18 @@ int ipc_send(int32_t to_pid, const char* text)
     Mailbox* m = &to->mailbox;
     if (m->count >= MAILBOX_SIZE) {
         irq_restore(flags);
-        return 0;                          /* mailbox full */
+        return 0;                          /* Mailbox full */
     }
 
-    /* put the message at the tail */
     Message* slot = &m->msgs[m->tail];
     slot->sender = (me != NULL) ? me->pid : -1;
     copy_text(slot->text, text);
     m->tail = (m->tail + 1) % MAILBOX_SIZE;
     m->count++;
 
-    /* wake the receiver if it was waiting */
+    /* Wake the receiver if it is waiting */
     if (to->state == BLOCKED) {
-        scheduler_add(to);                 /* sets it READY and queues it */
+        scheduler_add(to);
     }
 
     irq_restore(flags);
@@ -61,13 +61,12 @@ int ipc_receive(Message* out)
 
     unsigned int flags = irq_save();
 
-    /* nothing to read: block until ipc_send wakes us */
+    /* Mailbox empty: sleep until a message arrives */
     while (me->mailbox.count == 0) {
         set_state(me, BLOCKED);
-        scheduler_yield();                 /* comes back here after being woken */
+        scheduler_yield();
     }
 
-    /* take the message at the head */
     Message* slot = &me->mailbox.msgs[me->mailbox.head];
     out->sender = slot->sender;
     copy_text(out->text, slot->text);

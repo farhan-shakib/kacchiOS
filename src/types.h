@@ -1,4 +1,4 @@
-/* types.h - Basic type definitions */
+/* types.h - Basic types (no standard library) */
 #ifndef TYPES_H
 #define TYPES_H
 

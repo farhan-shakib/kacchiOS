@@ -1,4 +1,4 @@
-/* string.c - String utility implementations */
+/* string.c - Basic string functions */
 #include "string.h"
 
 size_t strlen(const char* str) {

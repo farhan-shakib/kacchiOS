@@ -1,4 +1,4 @@
-/* io.h - Low-level I/O port operations */
+/* io.h - Port I/O */
 #ifndef IO_H
 #define IO_H
 
