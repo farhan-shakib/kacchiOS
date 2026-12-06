@@ -1,3 +1,4 @@
+/* scheduler.c - Priority round robin with aging */
 #include "process.h"
 #include "scheduler.h"
 #include "serial.h"
@@ -58,7 +59,6 @@ static int enqueue(PCB* p)
 	return 0;
 }
 
-
 static PCB* dequeue(void)
 {
 	if (count == 0)
@@ -75,12 +75,10 @@ static PCB* dequeue(void)
 	return p;
 }
 
-
 void scheduler_set_idle(PCB* p)
 {
 	idle_process = p;
 }
-
 
 static PCB* pick_next(void)
 {
@@ -104,7 +102,6 @@ void scheduler_init(void)
 	rear = 0;
 	count = 0;
 }
-
 
 void schedule(void)
 {
@@ -164,13 +161,11 @@ void schedule(void)
     context_switch(old_process, next_process);
 }
 
-
 int scheduler_ready_count(void)
 {
 	return count;
 }
 
-/*Adds process to the ready queue, set_state() shouldn't queue it*/
 int scheduler_add(PCB* p)
 {
 	if (p == NULL)
@@ -214,16 +209,16 @@ int scheduler_add(PCB* p)
 #ifndef MAX_PRIORITY
 #define MAX_PRIORITY 9
 #endif
-#define DEFAULT_QUANTUM 3      //ticks 
-#define AGING_THRESHOLD 10     // ticks waiting before priority +1 
+#define DEFAULT_QUANTUM 3      /* Ticks per turn */
+#define AGING_THRESHOLD 10     /* Ticks waited for +1 priority */
 
 static int time_quantum = DEFAULT_QUANTUM;
 static int ticks_left = DEFAULT_QUANTUM;
 static int aging_enabled = 1;
 static int preemptive = 0;
-static int scheduling_on = 0;      /* 0 = shell mode, ticks are ignored */
+static int scheduling_on = 0;
 
-//stable insertion sort: highest priority first, ties keep FIFO order 
+/* Sort by priority, keep order for equals */
 static void sort_queue(void)
 {
 	for (int i = 1; i < count; i++)
@@ -240,7 +235,6 @@ static void sort_queue(void)
 	}
 }
 
-//highest priority among valid waiting processes, -1 if none 
 static int top_waiting_priority(void)
 {
 	int best = -1;
@@ -257,6 +251,7 @@ static int top_waiting_priority(void)
 	return best;
 }
 
+/* Aging: waiting raises priority */
 static void age_waiting_processes(void)
 {
 	if (!aging_enabled)
@@ -292,7 +287,7 @@ static void age_waiting_processes(void)
 	}
 }
 
-// running process leaves the CPU: drop any aging boost 
+/* Reset priority after running */
 static void reset_priority(PCB* p)
 {
 	if (p != NULL && p != idle_process)
@@ -301,7 +296,7 @@ static void reset_priority(PCB* p)
 		p->wait_ticks = 0;
 	}
 }
-//called once per timer tick, from the timer ISR (interrupts already off) 
+/* Called on every timer tick */
 void scheduler_tick(void)
 {	
 	if (!scheduling_on)
@@ -321,10 +316,9 @@ void scheduler_tick(void)
 		return;
 	}
 
-	//quantum used up 
+	/* Quantum used up */
 	ticks_left = time_quantum;
 
-	// keep running if strictly higher priority than everyone waiting.
 	if (cur != NULL && cur != idle_process && cur->state == CURRENT &&
 	    cur->priority > top_waiting_priority())
 	{
@@ -336,6 +330,7 @@ void scheduler_tick(void)
 	schedule();
 }
 
+/* Give up the CPU */
 void scheduler_yield(void)
 {
 	unsigned int flags = irq_save();
@@ -345,7 +340,7 @@ void scheduler_yield(void)
 	sort_queue();
 	schedule();
 
-	irq_restore(flags);   // runs when this context is switched back in 
+	irq_restore(flags);
 }
 
 int scheduler_set_quantum(int ticks)

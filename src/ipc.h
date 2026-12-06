@@ -1,3 +1,4 @@
+/* ipc.h - Messages between processes (4 per mailbox) */
 #ifndef IPC_H
 #define IPC_H
 
@@ -20,10 +21,10 @@ typedef struct {
 
 void mailbox_init(Mailbox* m);
 
-/* Send a message to a process. Returns 1 ok, 0 if no such process or mailbox full */
+/* Returns 1 if sent. Wakes the receiver. */
 int ipc_send(int32_t to_pid, const char* text);
 
-/* Wait for a message (process becomes BLOCKED if the mailbox is empty). Returns 1 ok */
+/* Blocks until a message arrives */
 int ipc_receive(Message* out);
 
 #endif

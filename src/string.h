@@ -1,4 +1,4 @@
-/* string.h - String utility functions */
+/* string.h - Basic string functions */
 #ifndef STRING_H
 #define STRING_H
 

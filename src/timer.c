@@ -1,3 +1,4 @@
+/* timer.c - Timer interrupt; each tick calls the scheduler */
 #include "timer.h"
 #include "scheduler.h"
 
@@ -22,7 +23,7 @@ static volatile unsigned int ticks = 0;
 
 extern void timer_isr_stub(void);
 
-//what happens on every timer interrupt: save regs, run handler, restore, iret
+/* Interrupt entry: save registers, call timer_handler */
 __asm__(
 	".global timer_isr_stub\n"
 	"timer_isr_stub:\n"
@@ -41,7 +42,7 @@ static inline void t_outb(unsigned short port, unsigned char val)
 void timer_handler(void)
 {
 	ticks++;
-	t_outb(0x20, 0x20);     //tell the PIC we're done BEFORE scheduling 
+	t_outb(0x20, 0x20);     /* Tell the PIC we got it */
 	scheduler_tick();
 }
 
@@ -53,7 +54,7 @@ unsigned int timer_ticks(void)
 void timer_init(int hz)
 {
 	unsigned short cs;
-	__asm__ volatile("movw %%cs, %0" : "=r"(cs));   // reuse the boot code segment 
+	__asm__ volatile("movw %%cs, %0" : "=r"(cs));
 
 	for (int i = 0; i < 256; i++)
 	{
@@ -68,21 +69,21 @@ void timer_init(int hz)
 	idt[32].base_lo = addr & 0xFFFF;
 	idt[32].sel = cs;
 	idt[32].zero = 0;
-	idt[32].flags = 0x8E;                  // present, ring 0, 32-bit interrupt gate 
+	idt[32].flags = 0x8E;
 	idt[32].base_hi = (addr >> 16) & 0xFFFF;
 
 	idtp.limit = sizeof(idt) - 1;
 	idtp.base = (unsigned int)idt;
 	__asm__ volatile("lidt %0" : : "m"(idtp));
 
-	// remap the PIC so IRQ0 (timer) = vector 32, mask everything else 
+	/* Send only the timer interrupt (IRQ0) to vector 32 */
 	t_outb(0x20, 0x11); t_outb(0xA0, 0x11);
 	t_outb(0x21, 0x20); t_outb(0xA1, 0x28);
 	t_outb(0x21, 0x04); t_outb(0xA1, 0x02);
 	t_outb(0x21, 0x01); t_outb(0xA1, 0x01);
 	t_outb(0x21, 0xFE); t_outb(0xA1, 0xFF);
 
-	// PIT channel 0 at 'hz' 
+	/* Set the timer speed */
 	unsigned int divisor = 1193182 / hz;
 	t_outb(0x43, 0x36);
 	t_outb(0x40, divisor & 0xFF);

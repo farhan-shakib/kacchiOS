@@ -1,4 +1,4 @@
-/* tests.c - programs you can spawn, plus the canned demos */
+/* tests.c - Programs to spawn, and demos */
 #include "types.h"
 #include "serial.h"
 #include "vga.h"
@@ -9,7 +9,7 @@
 #include "ipc.h"
 #include "tests.h"
 
-void start_ipc_test(void);   /* from ipc_test.c */
+void start_ipc_test(void);
 
 void caption(const char* text)
 {
@@ -52,7 +52,6 @@ void print_dec(unsigned int n)
     }
 }
 
-/* scheduling ON, hand the CPU over, come back when nothing is runnable */
 void run_until_done(void)
 {
     scheduler_set_running(1);
@@ -60,18 +59,16 @@ void run_until_done(void)
     scheduler_set_running(0);
 }
 
-/* ================= PROGRAMS (the "loader" catalog) ================= */
+#define WORK_PER_LETTER 3000000
 
-#define WORK_PER_LETTER 3000000   /* tune: one quantum should print ~2-3 letters */
-
-/* every process prints its own letter: pid 1 = A, pid 2 = B, ... */
+/* Letter for a process: pid 1 = A, 2 = B, ... */
 static char my_tag(void)
 {
     PCB* me = get_current_process();
     return (char)('A' + ((me->pid - 1) % 26));
 }
 
-/* worker: prints its letter 15 times, then exits */
+/* worker: prints its letter 15 times */
 static void prog_worker(void)
 {
     char tag = my_tag();
@@ -87,7 +84,7 @@ static void prog_worker(void)
     }
 }
 
-/* hog: busy for 200 ticks, prints its letter every 5 ticks */
+/* hog: busy for 200 ticks */
 static void prog_hog(void)
 {
     char tag = my_tag();
@@ -102,7 +99,7 @@ static void prog_hog(void)
     }
 }
 
-/* short: one line, then exits by returning */
+/* short: prints one line */
 static void prog_short(void)
 {
     serial_puts("\n[pid ");
@@ -115,7 +112,7 @@ static int is_quit(const char* t)
     return t[0] == 'q' && t[1] == 'u' && t[2] == 'i' && t[3] == 't' && t[4] == '\0';
 }
 
-/* receiver: BLOCKED until a message arrives; the message "quit" ends it */
+/* receiver: prints messages; "quit" ends it */
 static void prog_receiver(void)
 {
     Message m;
@@ -165,7 +162,7 @@ void print_programs(void)
     for (int i = 0; i < NUM_PROGRAMS; i++) {
         serial_puts("  ");
         serial_puts(programs[i].name);
-        for (int s = 0; programs[i].name[s] != '\0'; s++) { }
+        for (int s = 0; programs[i].name[s] != '\0'; s++) { }   /* Does nothing */
         serial_puts("  ");
         serial_puts(programs[i].info);
         serial_puts("\n");
@@ -202,8 +199,6 @@ int spawn_program(const char* name, int priority)
     return 0;
 }
 
-/* ================= CANNED DEMOS ================= */
-
 void demo_memory(void)
 {
     caption("MEMORY: stack allocation, free, reuse");
@@ -228,7 +223,7 @@ void demo_memory(void)
     serial_puts("\n");
 
     kfree(b);
-    void* d = kmalloc(100);              /* should fit in b's hole */
+    void* d = kmalloc(100);
     serial_puts("d="); print_hex((unsigned int)d);
     if (d == b) serial_puts("  PASS (hole reused)\n");
     else        serial_puts("  CHECK (not reused)\n");
@@ -236,7 +231,7 @@ void demo_memory(void)
     kfree(a);
     kfree(c);
     kfree(d);
-    void* e = kmalloc(200);              /* needs coalescing to fit at a */
+    void* e = kmalloc(200);
     serial_puts("e="); print_hex((unsigned int)e);
     if (e == a) serial_puts("  PASS (coalesced)\n");
     else        serial_puts("  CHECK\n");
@@ -257,7 +252,7 @@ void demo_run(void)
     caption("back in the shell (try ps)");
 }
 
-/* ---------- aging demo (HI vs LO, aging OFF then ON) ---------- */
+/* "demo aging": aging off, then on */
 static unsigned int phase_start;
 static int phase_aging;
 
@@ -331,7 +326,6 @@ void demo_ipc(void)
     run_until_done();
 }
 
-/* everything in order (the "test" command) */
 static void spawn_batch(void)
 {
     spawn_program("worker", DEFAULT_PRIORITY);

@@ -1,4 +1,4 @@
-/* serial.h - Serial port driver interface */
+/* serial.h - Serial port */
 #ifndef SERIAL_H
 #define SERIAL_H
 

@@ -1,3 +1,4 @@
+/* vga.h - Text screen */
 #ifndef VGA_H
 #define VGA_H
 

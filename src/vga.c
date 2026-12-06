@@ -1,9 +1,10 @@
+/* vga.c - Text screen (80x25), row 0 is the title bar */
 #include "vga.h"
 
-#define VGA_MEM ((volatile unsigned short*)0xB8000)
+#define VGA_MEM ((volatile unsigned short*)0xB8000)   /* Screen memory */
 #define COLS 80
 #define ROWS 25
-#define HEADER_COLOR 0x1F      /* white on blue */
+#define HEADER_COLOR 0x1F
 
 static int row = 1;
 static int col = 0;
@@ -40,6 +41,7 @@ static void draw_header(void)
     }
 }
 
+/* Scroll up (title bar stays) */
 static void scroll(void)
 {
     for (int r = 2; r < ROWS; r++) {
@@ -84,7 +86,7 @@ void vga_putc(char ch)
         vga_init();
     }
 
-    /* timer ISR also prints, so keep this section interrupt-free */
+    /* Interrupts off while printing */
     __asm__ volatile("pushfl; popl %0; cli" : "=r"(flags) : : "memory");
 
     if (ch == '\n') {

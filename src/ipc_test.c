@@ -1,4 +1,4 @@
-/* ipc_test.c - tests IPC and the BLOCKED state */
+/* ipc_test.c - "demo ipc": tests messages and BLOCKED */
 #include "types.h"
 #include "serial.h"
 #include "process.h"
@@ -40,7 +40,7 @@ static void receiver(void)
 
     for (int i = 0; i < 3; i++) {
         serial_puts("[IPC] receiver waiting...\n");
-        ipc_receive(&m);                    /* BLOCKED until a message arrives */
+        ipc_receive(&m);
         serial_puts("[IPC] receiver got from pid ");
         print_dec(m.sender);
         serial_puts(": ");
@@ -52,14 +52,14 @@ static void receiver(void)
 
 static void lazy(void)
 {
-    wait_ticks(200);                        /* never reads its mailbox */
+    wait_ticks(200);
 }
 
 static void sender(void)
 {
     wait_ticks(50);
     serial_puts("\n[IPC] states while receiver waits:\n");
-    print_process_table();                  /* receiver should show BLOCKED */
+    print_process_table();
 
     ipc_send(receiver_pid, "hello");
     wait_ticks(20);
@@ -68,11 +68,11 @@ static void sender(void)
     ipc_send(receiver_pid, "kacchiOS");
     wait_ticks(20);
 
-    /* receiver has exited by now, so this must fail */
+    /* Receiver has exited: send must fail */
     serial_puts("\n[IPC] send to terminated pid: ");
     serial_puts(ipc_send(receiver_pid, "anyone?") ? "ok (unexpected)\n" : "FAILED (expected)\n");
 
-    /* mailbox is bounded: 4 fit, the 5th is rejected */
+    /* 4 sends fit, the 5th must fail */
     PCB* z = process_create(lazy, "lazy", DEFAULT_PRIORITY);
     if (z != NULL) {
         for (int i = 1; i <= 5; i++) {

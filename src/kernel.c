@@ -1,4 +1,4 @@
-/* kernel.c - kacchiOS: VGA console, shell, null process */
+/* kernel.c - Kernel startup and the shell */
 #include "types.h"
 #include "serial.h"
 #include "vga.h"
@@ -13,15 +13,13 @@
 #define MAX_INPUT 128
 #define MAX_BLOCKS 16
 
-/* null process (idle) */
+/* The shell's own process (pid 0) */
 static PCB null_pcb = { 0, CURRENT, 0, NULL, NULL,
                         DEFAULT_PRIORITY, DEFAULT_PRIORITY, 0, "null" };
 
-/* heap blocks the user allocated with malloc */
 static void* blocks[MAX_BLOCKS];
 static unsigned int block_size[MAX_BLOCKS];
 
-/* ---------- tiny string helpers ---------- */
 static int same(const char* a, const char* b)
 {
     while (*a != '\0' && *a == *b) {
@@ -66,7 +64,6 @@ static const char* skip_spaces(const char* s)
     return s;
 }
 
-/* ---------- boot log ---------- */
 static void boot_ok(const char* msg)
 {
     serial_puts("[");
@@ -78,7 +75,6 @@ static void boot_ok(const char* msg)
     serial_puts("\n");
 }
 
-/* ---------- help ---------- */
 static void heading(const char* h)
 {
     vga_set_color(VGA_CYAN);
@@ -113,7 +109,6 @@ static void print_help(void)
     serial_puts("  clear           clear the screen\n\n");
 }
 
-/* ---------- memory view ---------- */
 static void bar(unsigned int used, unsigned int total)
 {
     int width = 32;
@@ -181,7 +176,6 @@ static void show_memory(void)
     }
 }
 
-/* ---------- commands with arguments ---------- */
 static void cmd_malloc(const char* args)
 {
     unsigned int size = (unsigned int)to_number(skip_spaces(args));
@@ -356,18 +350,20 @@ static void run_command(const char* cmd)
     else if (same(cmd, "test")) {
         demo_all();
     }
+    /* Duplicate: never reached */
         else if (same(cmd, "aging off")) {
         scheduler_set_aging(0);
         serial_puts("aging OFF: priorities never change while waiting\n");
     }
-    else if (same(cmd, "trace on")) {                    
+    else if (same(cmd, "trace on")) {
         process_set_trace(1);
         serial_puts("trace ON: every state change is printed\n");
     }
-    else if (same(cmd, "trace off")) {                   
+    else if (same(cmd, "trace off")) {
         process_set_trace(0);
         serial_puts("trace OFF\n");
     }
+    /* Duplicate: never reached */
     else if (starts_with(cmd, "send ")) {
         cmd_send(cmd + 5);
     }
@@ -397,8 +393,7 @@ void kmain(void) {
     boot_ok("process manager: 32-slot process table");
     boot_ok("scheduler: round robin, quantum 3 ticks, aging on");
 
-    /* Timer always runs and counts ticks. Scheduling stays OFF until
-     * the user types run (scheduler_set_running). */
+    /* Timer runs, but scheduling is off until "run" */
     timer_init(100);
     scheduler_set_running(0);
     boot_ok("timer: 100 Hz");
@@ -419,7 +414,6 @@ void kmain(void) {
     serial_puts("  Type 'help' to see the available commands.\n\n");
     vga_set_color(VGA_WHITE);
 
-    /* Main loop - the "null process" */
     while (1) {
         vga_set_color(VGA_GREEN);
         serial_puts("kacchios:~$ ");
@@ -444,7 +438,7 @@ void kmain(void) {
             }
         }
 
-        while (pos > 0 && input[pos - 1] == ' ') {   /* ignore trailing spaces */
+        while (pos > 0 && input[pos - 1] == ' ') {
             pos--;
         }
         input[pos] = '\0';

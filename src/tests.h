@@ -1,3 +1,4 @@
+/* tests.h - Programs and demos */
 #ifndef TESTS_H
 #define TESTS_H
 
