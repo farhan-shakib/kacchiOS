@@ -1,6 +1,7 @@
 /* serial.c - Serial port driver (COM1) */
 #include "serial.h"
 #include "io.h"
+#include "vga.h"
 
 #define COM1 0x3F8   /* I/O port base address for COM1 */
 
@@ -37,6 +38,7 @@ static int is_transmit_empty(void) {
 }
 
 void serial_putc(char c) {
+    vga_putc(c);
     if (c == '\n') {
         serial_putc('\r');  /* Add carriage return */
     }
